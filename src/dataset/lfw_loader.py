@@ -1,6 +1,6 @@
 from sklearn.datasets import fetch_lfw_people
 
-
+#function to load the LFW dataset
 def load_lfw_dataset():
    lfw= fetch_lfw_people(
       data_home="data/raw",

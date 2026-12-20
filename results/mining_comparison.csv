@@ -1,0 +1,4 @@
+strategy,best_validation_loss,training_time
+easy,0.5094770580530167,292.29
+hard,1.000120759010315,276.16
+semi-hard,0.6002034649252892,261.7
