@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -44,6 +45,15 @@
                         data-bs-target="#imageTab"
                         type="button">
                     Image Recognition
+                </button>
+            </li>
+
+            <li class="nav-item">
+                <button class="nav-link"
+                        data-bs-toggle="tab"
+                        data-bs-target="#videoTab"
+                        type="button">
+                    Video Recognition
                 </button>
             </li>
 
@@ -112,6 +122,100 @@
                     <div id="recognitionPreview" class="preview-area mt-3"></div>
 
                     <pre id="recognitionResult" class="result-box mt-3">Recognition results will appear here.</pre>
+
+                </div>
+
+            </section>
+
+            <!-- VIDEO RECOGNITION -->
+            <section class="tab-pane fade" id="videoTab">
+
+                <div class="panel">
+
+                    <h3>Video Recognition</h3>
+
+                    <p class="text-secondary">
+                        Upload a video to detect faces and recognize registered people.
+                        The system will generate an annotated video.
+                    </p>
+
+                    <label for="recognitionVideo" class="form-label">
+                        Select video
+                    </label>
+
+                    <input
+                        class="form-control mb-3"
+                        type="file"
+                        id="recognitionVideo"
+                        accept=".mp4,.avi,.mov,.mkv,.webm,video/*"
+                    >
+
+                    <label for="videoFrameSkip" class="form-label">
+                        Frame Skip Interval
+                    </label>
+
+                    <input
+                        class="form-control mb-2"
+                        type="number"
+                        id="videoFrameSkip"
+                        min="1"
+                        max="30"
+                        value="3"
+                    >
+
+                    <small class="text-secondary d-block mb-3">
+                        Lower values process more frames and may take longer.
+                        Allowed range: 1–30.
+                    </small>
+
+                    <button
+                        class="btn btn-primary"
+                        id="recognizeVideoBtn">
+                        Process Video
+                    </button>
+
+                    <p
+                        id="videoStatus"
+                        class="small text-secondary mt-3">
+                        No video processed yet.
+                    </p>
+
+                    <div id="videoPreview" class="mt-3">
+
+                        <h5 class="mb-2">Selected Video</h5>
+
+                        <video
+                            id="inputVideoPreview"
+                            class="w-100 rounded"
+                            controls
+                            playsinline
+                            style="max-height: 400px; display: none;">
+                        </video>
+
+                    </div>
+
+                    <div id="processedVideoSection" class="mt-4" style="display: none;">
+
+                        <h5 class="mb-2">Recognition Output</h5>
+
+                        <video
+                            id="processedVideo"
+                            class="w-100 rounded"
+                            controls
+                            playsinline
+                            style="max-height: 500px;">
+                        </video>
+
+                        <a
+                            id="downloadVideoBtn"
+                            class="btn btn-success mt-3"
+                            download="recognized_video.mp4">
+                            Download Recognized Video
+                        </a>
+
+                    </div>
+
+                    <pre id="videoResult" class="result-box mt-3">Video recognition results will appear here.</pre>
 
                 </div>
 

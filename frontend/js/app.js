@@ -1,3 +1,4 @@
+
 "use strict";
 
 // ==================================================
@@ -14,6 +15,8 @@ let webcamRequestRunning = false;
 let webcamSession = 0;
 
 let recognitionPreviewURL = null;
+let inputVideoURL = null;
+let processedVideoURL = null;
 
 // ==================================================
 // API HELPERS
@@ -156,6 +159,276 @@ function initializeImageRecognition() {
             }
         });
     }
+}
+
+// ==================================================
+// VIDEO RECOGNITION
+// ==================================================
+
+function initializeVideoRecognition() {
+    const videoInput = $("recognitionVideo");
+    const recognizeVideoButton = $("recognizeVideoBtn");
+
+    if (!videoInput || !recognizeVideoButton) return;
+
+    // Preview selected video
+    videoInput.addEventListener("change", function () {
+        const file = this.files[0];
+
+        const previewVideo = $("inputVideoPreview");
+        const outputSection = $("processedVideoSection");
+        const outputVideo = $("processedVideo");
+        const downloadButton = $("downloadVideoBtn");
+
+        // Clear previous output
+        if (processedVideoURL) {
+            URL.revokeObjectURL(processedVideoURL);
+            processedVideoURL = null;
+        }
+
+        if (outputVideo) {
+            outputVideo.pause();
+            outputVideo.removeAttribute("src");
+            outputVideo.load();
+        }
+
+        if (outputSection) {
+            outputSection.style.display = "none";
+        }
+
+        if (downloadButton) {
+            downloadButton.removeAttribute("href");
+        }
+
+        // Clear previous input preview
+        if (inputVideoURL) {
+            URL.revokeObjectURL(inputVideoURL);
+            inputVideoURL = null;
+        }
+
+        if (previewVideo) {
+            previewVideo.pause();
+            previewVideo.removeAttribute("src");
+            previewVideo.load();
+            previewVideo.style.display = "none";
+        }
+
+        if (!file) {
+            showResult("videoStatus", "No video selected.");
+            return;
+        }
+
+        const allowedExtensions = [
+            ".mp4",
+            ".avi",
+            ".mov",
+            ".mkv",
+            ".webm"
+        ];
+
+        const extension = file.name
+            .slice(file.name.lastIndexOf("."))
+            .toLowerCase();
+
+        if (!allowedExtensions.includes(extension)) {
+            videoInput.value = "";
+
+            showResult(
+                "videoStatus",
+                "Unsupported video format. Use MP4, AVI, MOV, MKV, or WebM."
+            );
+            return;
+        }
+
+        const maxSize = 100 * 1024 * 1024;
+
+        if (file.size > maxSize) {
+            videoInput.value = "";
+
+            showResult(
+                "videoStatus",
+                "Video is too large. Maximum allowed size is 100 MB."
+            );
+            return;
+        }
+
+        inputVideoURL = URL.createObjectURL(file);
+
+        if (previewVideo) {
+            previewVideo.src = inputVideoURL;
+            previewVideo.style.display = "block";
+        }
+
+        showResult(
+            "videoStatus",
+            `Selected: ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`
+        );
+
+        showResult(
+            "videoResult",
+            "Video is ready for recognition."
+        );
+    });
+
+    // Process uploaded video
+    recognizeVideoButton.addEventListener("click", async function () {
+        const file = videoInput.files[0];
+        const frameSkipInput = $("videoFrameSkip");
+
+        const frameSkip = Number(frameSkipInput?.value);
+
+        if (!file) {
+            showResult(
+                "videoResult",
+                "Please select a video first."
+            );
+            return;
+        }
+
+        if (
+            !Number.isInteger(frameSkip) ||
+            frameSkip < 1 ||
+            frameSkip > 30
+        ) {
+            showResult(
+                "videoResult",
+                "Frame skip must be an integer between 1 and 30."
+            );
+            return;
+        }
+
+        this.disabled = true;
+        videoInput.disabled = true;
+
+        showResult(
+            "videoStatus",
+            "Uploading and processing video. Please wait..."
+        );
+
+        showResult(
+            "videoResult",
+            "YOLO face detection and Siamese recognition are running..."
+        );
+
+        const formData = new FormData();
+
+        formData.append("file", file);
+        formData.append("frame_skip", String(frameSkip));
+
+        try {
+            const response = await fetch(
+                `${API_URL}/recognize-video`,
+                {
+                    method: "POST",
+                    body: formData
+                }
+            );
+
+            if (!response.ok) {
+                let errorMessage = `Request failed (${response.status}).`;
+
+                try {
+                    const errorData = await response.json();
+
+                    errorMessage =
+                        errorData.detail ||
+                        errorData.message ||
+                        errorMessage;
+                } catch {
+                    // Keep the default error message.
+                }
+
+                throw new Error(errorMessage);
+            }
+
+            // Get processed MP4 video
+            const videoBlob = await response.blob();
+
+            if (!videoBlob.size) {
+                throw new Error("The server returned an empty video.");
+            }
+
+            if (processedVideoURL) {
+                URL.revokeObjectURL(processedVideoURL);
+            }
+
+            processedVideoURL = URL.createObjectURL(videoBlob);
+
+            const outputVideo = $("processedVideo");
+            const outputSection = $("processedVideoSection");
+            const downloadButton = $("downloadVideoBtn");
+
+            if (!outputVideo || !outputSection || !downloadButton) {
+                throw new Error("Video output elements are missing from HTML.");
+            }
+
+            outputVideo.src = processedVideoURL;
+
+            downloadButton.href = processedVideoURL;
+            downloadButton.download = "recognized_video.mp4";
+
+            outputSection.style.display = "block";
+
+            // Read processing information from backend headers
+            const totalFrames =
+                response.headers.get("x-total-frames") || "N/A";
+
+            const processedFrames =
+                response.headers.get("x-processed-frames") || "N/A";
+
+            const actualFrameSkip =
+                response.headers.get("x-frame-skip") || frameSkip;
+
+            const originalFPS =
+                response.headers.get("x-original-fps") || "N/A";
+
+            const videoSizeMB =
+                (videoBlob.size / (1024 * 1024)).toFixed(2);
+
+            showResult(
+                "videoStatus",
+                "Video recognition completed successfully."
+            );
+
+            showResult(
+                "videoResult",
+                {
+                    status: "Success",
+                    original_video: file.name,
+                    output_video: "recognized_video.mp4",
+                    output_size: `${videoSizeMB} MB`,
+                    total_frames: totalFrames,
+                    processed_frames: processedFrames,
+                    frame_skip: actualFrameSkip,
+                    original_fps: originalFPS,
+                    endpoint: "/recognize-video"
+                }
+            );
+
+            // Scroll to output
+            outputSection.scrollIntoView({
+                behavior: "smooth",
+                block: "start"
+            });
+
+        } catch (error) {
+            showResult(
+                "videoStatus",
+                "Video processing failed."
+            );
+
+            showResult(
+                "videoResult",
+                `Error: ${error.message}`
+            );
+
+            console.error("Video recognition error:", error);
+
+        } finally {
+            this.disabled = false;
+            videoInput.disabled = false;
+        }
+    });
 }
 
 // ==================================================
@@ -805,6 +1078,16 @@ function initializeCleanup() {
             URL.revokeObjectURL(recognitionPreviewURL);
             recognitionPreviewURL = null;
         }
+
+        if (inputVideoURL) {
+            URL.revokeObjectURL(inputVideoURL);
+            inputVideoURL = null;
+        }
+
+        if (processedVideoURL) {
+            URL.revokeObjectURL(processedVideoURL);
+            processedVideoURL = null;
+        }
     });
 }
 
@@ -814,6 +1097,7 @@ function initializeCleanup() {
 
 function initializeApp() {
     initializeImageRecognition();
+    initializeVideoRecognition();
     initializeRegistration();
     initializeVerification();
     initializeDatabase();
