@@ -1,0 +1,18 @@
+{
+    "threshold": 0.8292487263679504,
+    "accuracy": 0.732,
+    "precision": 0.7577777777777778,
+    "recall": 0.682,
+    "f1_score": 0.7178947368421053,
+    "roc_auc": 0.825112,
+    "false_acceptance_rate": 0.218,
+    "false_rejection_rate": 0.318,
+    "true_positive": 682,
+    "true_negative": 782,
+    "false_positive": 218,
+    "false_negative": 318,
+    "validation_balanced_accuracy": 0.7330000000000001,
+    "validation_threshold": 0.8292487263679504,
+    "test_identity_count": 24,
+    "test_pair_count": 2000
+}

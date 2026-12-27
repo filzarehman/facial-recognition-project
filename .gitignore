@@ -1,4 +1,4 @@
-# Virtual environment
+# Virtual environments
 .venv/
 venv/
 env/
@@ -8,20 +8,34 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Jupyter Notebook
+# Jupyter
 .ipynb_checkpoints/
 
-# Dataset - never upload LFW images
-data/raw/*
-data/processed/*
+# Private datasets and biometric data
+data/raw/
+data/custom/
+saved_models/registered_faces.json
+saved_models/registered_faces_*backup*.json
+saved_models/registered_faces_before_*.json
 
-# Temporary files
+# Keep the identity split metadata
+data/processed/*
+!data/processed/identity_splits.json
+
+# Model weights: keep the trained model
+saved_models/*.pth
+!saved_models/best_model.pth
+
+# Temporary and diagnostic files
 *.log
 *.tmp
-.DS_Store
-Thumbs.db
+temporary_video.mp4
+waris_frame_*.jpg
+diagnostic_crops/
 
-# IDE settings
+# Environment and IDE files
+.env
 .vscode/
 .idea/
-saved_models/*.pth
+.DS_Store
+Thumbs.db

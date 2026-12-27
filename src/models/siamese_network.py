@@ -4,34 +4,60 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 
-class SiameseNetwork(nn.Module):
+class ConvBlock(nn.Module):
+    def __init__(self, in_channels, out_channels, pool=True):
+        super().__init__()
 
-    def __init__(self):
-        super(SiameseNetwork, self).__init__()
-        self.conv1 = nn.Conv2d(1, 32, 5)
-        self.conv2 = nn.Conv2d(32, 64, 5)
-        self.fc1 = nn.Linear(6144, 128)
-        self.fc2 = nn.Linear(128, 128)
-        self.flatten = nn.Flatten()
-        self.pool = nn.MaxPool2d(2, 2)
-        self.relu = nn.ReLU()
+        layers = [
+            nn.Conv2d(
+                in_channels,
+                out_channels,
+                kernel_size=3,
+                padding=1,
+                bias=False
+            ),
+            nn.BatchNorm2d(out_channels),
+            nn.ReLU(inplace=True)
+        ]
+
+        if pool:
+            layers.append(nn.MaxPool2d(2))
+
+        self.block = nn.Sequential(*layers)
 
     def forward(self, x):
-        x = self.pool(self.relu(self.conv1(x)))
-        x = self.pool(self.relu(self.conv2(x)))
-        x = self.flatten(x)
-        x = self.relu(self.fc1(x))
-        x = self.fc2(x)
+        return self.block(x)
 
-        # Normalize the final embedding
-        x = F.normalize(x, p=2, dim=1)
-        return x
 
-if __name__ == "__main__":
+class SiameseNetwork(nn.Module):
+    def __init__(self, embedding_dim=128):
+        super().__init__()
 
-    model = SiameseNetwork()
-    sample = torch.randn(4, 1, 62, 47)
-    output = model(sample)
+        self.features = nn.Sequential(
+            ConvBlock(1, 32),
+            ConvBlock(32, 64),
+            ConvBlock(64, 128),
+            ConvBlock(128, 128, pool=False),
+            nn.AdaptiveAvgPool2d((2, 2))
+        )
 
-    print("Output shape:", output.shape)
-    print("Embedding norms:", torch.norm(output, dim=1))
+        self.embedding = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(512, 256),
+            nn.ReLU(inplace=True),
+            nn.Dropout(0.3),
+            nn.Linear(256, embedding_dim)
+        )
+
+    def forward(self, x):
+        x = self.features(x)
+        x = self.embedding(x)
+
+        return F.normalize(x, p=2, dim=1)
+
+    def forward_triplet(self, anchor, positive, negative):
+        return (
+            self(anchor),
+            self(positive),
+            self(negative)
+        )

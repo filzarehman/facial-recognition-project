@@ -1,0 +1,498 @@
+/* ==================================================
+   FACIAL RECOGNITION DASHBOARD
+   PROFESSIONAL GLASSMORPHISM THEME
+================================================== */
+
+:root {
+    --page-bg: #080e1e;
+    --panel-bg: rgba(20, 30, 55, 0.72);
+    --glass-bg: rgba(255, 255, 255, 0.055);
+
+    --text-main: #f1f5ff;
+    --text-muted: #a5b2cc;
+
+    --border: rgba(255, 255, 255, 0.12);
+
+    --primary: #6485ff;
+    --primary-hover: #829aff;
+
+    --success: #32d69a;
+    --danger: #ff647c;
+
+    --shadow: 0 15px 45px rgba(0, 0, 0, 0.25);
+}
+
+/* GLOBAL STYLES */
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+
+    background:
+        radial-gradient(circle at 10% 10%, rgba(73, 104, 255, 0.22), transparent 35%),
+        radial-gradient(circle at 90% 85%, rgba(144, 70, 255, 0.17), transparent 35%),
+        linear-gradient(135deg, #080e1e, #111b35 55%, #0a1022);
+
+    background-attachment: fixed;
+    color: var(--text-main);
+
+    font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+/* GLASS EFFECT */
+
+.topbar,
+.dashboard-content,
+.panel {
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+
+    box-shadow: var(--shadow);
+}
+
+/* TOP NAVIGATION */
+
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+
+    background: rgba(9, 16, 34, 0.78);
+
+    border: none;
+    border-bottom: 1px solid var(--border);
+
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+}
+
+.topbar h1 {
+    color: #ffffff;
+    font-weight: 750;
+    letter-spacing: 0.4px;
+}
+
+/* API STATUS */
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+
+    padding: 8px 14px;
+    border-radius: 30px;
+
+    font-size: 12px;
+    font-weight: 700;
+
+    border: 1px solid var(--border);
+}
+
+.status-pill.connected {
+    color: var(--success);
+    background: rgba(50, 214, 154, 0.12);
+    border-color: rgba(50, 214, 154, 0.3);
+}
+
+.status-pill.disconnected {
+    color: var(--danger);
+    background: rgba(255, 100, 124, 0.12);
+    border-color: rgba(255, 100, 124, 0.3);
+}
+
+/* DASHBOARD HEADING */
+
+.dashboard-heading {
+    margin-bottom: 25px;
+}
+
+.dashboard-heading h2 {
+    color: #ffffff;
+    font-weight: 750;
+    letter-spacing: -0.5px;
+}
+
+.dashboard-heading p {
+    color: var(--text-muted);
+    font-size: 15px;
+}
+
+/* NAVIGATION TABS */
+
+.dashboard-tabs {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+}
+
+.dashboard-tabs .nav-link {
+    color: var(--text-muted);
+    background: transparent;
+
+    border: 1px solid transparent;
+    border-radius: 10px 10px 0 0;
+
+    padding: 13px 19px;
+
+    font-weight: 600;
+    font-size: 14px;
+
+    transition: all 0.25s ease;
+}
+
+.dashboard-tabs .nav-link:hover {
+    color: #ffffff;
+    background: rgba(100, 133, 255, 0.10);
+    border-color: var(--border);
+}
+
+.dashboard-tabs .nav-link.active {
+    color: #ffffff;
+    background: rgba(100, 133, 255, 0.17);
+
+    border: 1px solid rgba(100, 133, 255, 0.4);
+    border-bottom-color: transparent;
+
+    box-shadow: 0 -3px 15px rgba(100, 133, 255, 0.12);
+}
+
+/* MAIN CONTENT */
+
+.dashboard-content {
+    min-height: 500px;
+    padding: 30px;
+
+    border-top: none;
+    border-radius: 0 0 16px 16px;
+}
+
+/* PANELS */
+
+.panel {
+    max-width: 950px;
+    padding: 25px;
+
+    border-radius: 15px;
+    background: rgba(255, 255, 255, 0.045);
+
+    box-shadow: none;
+}
+
+.panel h3 {
+    color: #ffffff;
+    font-size: 22px;
+    font-weight: 750;
+    margin-bottom: 12px;
+}
+
+.panel h5 {
+    color: #ffffff;
+    font-weight: 650;
+}
+
+.panel p {
+    color: var(--text-muted);
+    line-height: 1.7;
+}
+
+/* FORM INPUTS */
+
+.form-control,
+.form-select {
+    width: 100%;
+    max-width: 700px;
+
+    padding: 12px 14px;
+
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.07);
+
+    border: 1px solid var(--border);
+    border-radius: 9px;
+
+    transition: all 0.2s ease;
+}
+
+.form-control:focus,
+.form-select:focus {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.09);
+
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(100, 133, 255, 0.15);
+}
+
+.form-control::placeholder {
+    color: #8290aa;
+}
+
+.form-control option,
+.form-select option {
+    color: #172033;
+    background: #ffffff;
+}
+
+.form-label {
+    color: #dce5ff;
+    font-weight: 600;
+}
+
+/* FILE INPUT */
+
+input[type="file"] {
+    color: var(--text-muted);
+}
+
+input[type="file"]::file-selector-button {
+    color: #ffffff;
+    background: rgba(100, 133, 255, 0.25);
+
+    border: 1px solid rgba(100, 133, 255, 0.4);
+    border-radius: 6px;
+
+    padding: 7px 12px;
+    margin-right: 12px;
+
+    cursor: pointer;
+}
+
+/* BUTTONS */
+
+.btn {
+    padding: 11px 19px;
+    border-radius: 9px;
+
+    font-weight: 650;
+
+    transition:
+        transform 0.2s ease,
+        box-shadow 0.2s ease,
+        background 0.2s ease;
+}
+
+.btn:hover:not(:disabled) {
+    transform: translateY(-2px);
+}
+
+.btn-primary {
+    color: #ffffff;
+
+    background: linear-gradient(135deg, #5277ff, #7959e8);
+
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: 0 5px 18px rgba(83, 105, 255, 0.25);
+}
+
+.btn-primary:hover {
+    color: #ffffff;
+
+    background: linear-gradient(135deg, #7390ff, #9276ff);
+    box-shadow: 0 8px 25px rgba(83, 105, 255, 0.35);
+}
+
+.btn-outline-secondary {
+    color: #d5def2;
+    background: rgba(255, 255, 255, 0.05);
+
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.btn-outline-secondary:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.13);
+
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* RESULT BOXES */
+
+.result-box {
+    max-width: 950px;
+    min-height: 75px;
+
+    padding: 17px;
+
+    color: #dce6ff;
+    background: rgba(5, 11, 25, 0.65);
+
+    border: 1px solid var(--border);
+    border-radius: 10px;
+
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+/* IMAGE PREVIEW */
+
+.preview-area {
+    margin-top: 15px;
+}
+
+.preview-area img {
+    display: block;
+
+    max-width: 100%;
+    max-height: 350px;
+
+    border-radius: 12px;
+    border: 1px solid var(--border);
+
+    box-shadow: var(--shadow);
+}
+
+/* LIVE WEBCAM SCREEN */
+
+.webcam-screen {
+    position: relative;
+
+    width: 100%;
+    min-height: 320px;
+
+    margin-top: 22px;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    overflow: hidden;
+
+    background:
+        radial-gradient(circle, rgba(100, 133, 255, 0.12), transparent 65%),
+        #050914;
+
+    border: 1px solid rgba(100, 133, 255, 0.3);
+    border-radius: 15px;
+
+    box-shadow:
+        0 10px 35px rgba(0, 0, 0, 0.3),
+        inset 0 0 25px rgba(100, 133, 255, 0.06);
+}
+
+#webcamCanvas {
+    display: block;
+
+    width: 100%;
+    max-width: 100%;
+
+    height: auto;
+    max-height: 650px;
+
+    object-fit: contain;
+    border-radius: 12px;
+}
+
+#webcamSource {
+    display: none;
+}
+
+/* WEBCAM STATUS */
+
+#webcamStatus {
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+/* RECOGNITION OUTPUT */
+
+#databaseResult,
+#recognitionResult,
+#registrationResult,
+#verificationResult,
+#webcamResult {
+    margin-top: 15px;
+}
+
+/* SCROLLBAR */
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #0b1224;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #42547c;
+    border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #6485ff;
+}
+
+/* RESPONSIVE DESIGN */
+
+@media (max-width: 768px) {
+
+    .dashboard-content {
+        padding: 18px;
+    }
+
+    .panel {
+        padding: 17px;
+    }
+
+    .dashboard-tabs {
+        gap: 4px;
+    }
+
+    .dashboard-tabs .nav-link {
+        padding: 10px 12px;
+        font-size: 13px;
+    }
+
+    .webcam-screen {
+        min-height: 230px;
+    }
+
+    .btn {
+        margin-bottom: 5px;
+    }
+}
+
+@media (max-width: 480px) {
+
+    .dashboard-heading h2 {
+        font-size: 22px;
+    }
+
+    .dashboard-content {
+        padding: 12px;
+    }
+
+    .panel {
+        padding: 13px;
+    }
+
+    .dashboard-tabs .nav-link {
+        padding: 9px;
+        font-size: 12px;
+    }
+
+    .result-box {
+        font-size: 11px;
+    }
+}

@@ -1,156 +1,127 @@
 
+import json
+from pathlib import Path
+
+import numpy as np
 import torch
-import random
-from torch.utils.data import Dataset
+from torch.utils.data import Dataset, Sampler, DataLoader
 
 
-class TripletDataset(Dataset):
+ROOT = Path(__file__).resolve().parents[2]
 
-    def __init__(
-        self,
-        images,
-        labels,
-        return_labels=False,
-        num_negatives=8,
-        seed=None
-    ):
+
+class LFWDataset(Dataset):
+    def __init__(self, images, labels, allowed_identities):
         self.images = images
         self.labels = labels
-        self.return_labels = return_labels
-        self.num_negatives = num_negatives
 
-        # Use a separate random generator for this dataset
-        self.seed = seed
-        self.rng = random.Random(seed) if seed is not None else random
-
-        # Group image indices by identity
-        self.groups = {}
-
-        for i in range(len(labels)):
-            label = int(labels[i])
-
-            if label not in self.groups:
-                self.groups[label] = []
-
-            self.groups[label].append(i)
-
-        # Keep identities with at least two images
-        self.valid_indices = [
-            i for i in range(len(images))
-            if len(self.groups[int(labels[i])]) >= 2
-        ]
+        self.indices = np.where(
+            np.isin(labels, allowed_identities)
+        )[0]
 
     def __len__(self):
-        return len(self.valid_indices)
+        return len(self.indices)
 
     def __getitem__(self, index):
+        real_index = self.indices[index]
 
-        # Select anchor
-        anchor_index = self.valid_indices[index]
-        anchor_label = int(self.labels[anchor_index])
+        image = torch.from_numpy(
+            self.images[real_index]
+        ).float().unsqueeze(0)
 
-        # Select positive from the same identity
-        positive_indices = self.groups[anchor_label].copy()
-        positive_indices.remove(anchor_index)
+        return image, int(self.labels[real_index])
 
-        positive_index = self.rng.choice(positive_indices)
 
-        # Select negative candidates from different identities
-        negative_labels = [
-            label for label in self.groups
-            if label != anchor_label
-        ]
-
-        candidate_indices = []
-
-        for _ in range(self.num_negatives):
-            negative_label = self.rng.choice(negative_labels)
-            negative_index = self.rng.choice(
-                self.groups[negative_label]
-            )
-            candidate_indices.append(negative_index)
-
-        # Convert images into PyTorch tensors
-        anchor = torch.tensor(
-            self.images[anchor_index],
-            dtype=torch.float32
-        ).unsqueeze(0)
-
-        positive = torch.tensor(
-            self.images[positive_index],
-            dtype=torch.float32
-        ).unsqueeze(0)
-
-        negatives = torch.tensor(
-            self.images[candidate_indices],
-            dtype=torch.float32
-        ).unsqueeze(1)
-
-        if self.return_labels:
-            negative_identity_labels = [
-                int(self.labels[i]) for i in candidate_indices
-            ]
-
-            return (
-                anchor,
-                positive,
-                negatives,
-                anchor_label,
-                int(self.labels[positive_index]),
-                negative_identity_labels
-            )
-
-        return anchor, positive, negatives
-
-    def mine_negative(
+class IdentityBatchSampler(Sampler):
+    def __init__(
         self,
-        anchor_embedding,
-        positive_embedding,
-        negative_embeddings,
-        negative_indices,
-        margin=1.0,
-        strategy="random"
+        dataset,
+        identities_per_batch=8,
+        images_per_identity=4,
+        batches_per_epoch=100
     ):
+        self.p = identities_per_batch
+        self.k = images_per_identity
+        self.batches_per_epoch = batches_per_epoch
 
-        valid_strategies = [
-            "random", "easy", "hard", "semi-hard"
-        ]
+        # These indices are LOCAL to the dataset.
+        self.identity_indices = {
+            identity: np.where(
+                dataset.labels[dataset.indices] == identity
+            )[0]
+            for identity in np.unique(
+                dataset.labels[dataset.indices]
+            )
+        }
 
-        if strategy not in valid_strategies:
-            raise ValueError("Invalid mining strategy")
+        self.identity_indices = {
+            identity: indices
+            for identity, indices in self.identity_indices.items()
+            if len(indices) >= 2
+        }
 
-        # Calculate anchor-positive distance
-        ap_distance = torch.norm(
-            anchor_embedding - positive_embedding
-        ).item()
+        if len(self.identity_indices) < self.p:
+            raise ValueError("Not enough identities for a batch.")
 
-        candidates = []
+    def __iter__(self):
+        identities = list(self.identity_indices)
 
-        # Evaluate negative candidates
-        for i, negative_embedding in enumerate(negative_embeddings):
+        for _ in range(self.batches_per_epoch):
+            selected = np.random.choice(
+                identities, self.p, replace=False
+            )
 
-            an_distance = torch.norm(
-                anchor_embedding - negative_embedding
-            ).item()
+            batch = []
 
-            if strategy == "random":
-                candidates.append(i)
+            for identity in selected:
+                available = self.identity_indices[identity]
 
-            elif strategy == "easy":
-                if an_distance >= ap_distance + margin:
-                    candidates.append(i)
+                chosen = np.random.choice(
+                    available,
+                    self.k,
+                    replace=len(available) < self.k
+                )
 
-            elif strategy == "hard":
-                if an_distance < ap_distance:
-                    candidates.append(i)
+                batch.extend(chosen.tolist())
 
-            elif strategy == "semi-hard":
-                if ap_distance < an_distance < ap_distance + margin:
-                    candidates.append(i)
+            np.random.shuffle(batch)
+            yield batch
 
-        if not candidates:
-            return None
+    def __len__(self):
+        return self.batches_per_epoch
 
-        selected = self.rng.choice(candidates)
 
-        return negative_indices[selected]
+def load_training_data():
+    from src.dataset.lfw_loader import load_lfw_dataset
+
+    images, labels, names = load_lfw_dataset()
+
+    with open(ROOT / "data/processed/identity_splits.json") as f:
+        splits = json.load(f)
+
+    dataset = LFWDataset(
+        images,
+        labels,
+        splits["train"]
+    )
+
+    sampler = IdentityBatchSampler(dataset)
+
+    loader = DataLoader(
+        dataset,
+        batch_sampler=sampler,
+        num_workers=0
+    )
+
+    return loader, names
+
+
+if __name__ == "__main__":
+    loader, names = load_training_data()
+
+    images, labels = next(iter(loader))
+
+    print("Batch images:", images.shape)
+    print("Batch labels:", labels.shape)
+    print("Identities:", torch.unique(labels).numel())
+    print("Images per identity:", 4)
