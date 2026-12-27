@@ -1,16 +1,19 @@
-
 import json
 from pathlib import Path
-
+import tempfile
 import cv2
 import numpy as np
 import torch
+import shutil
 
 from ultralytics import YOLO
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from starlette.background import BackgroundTask
+from fastapi.responses import FileResponse
 
 from src.models.siamese_network import SiameseNetwork
-from fastapi.middleware.cors import CORSMiddleware
+
 
 # ============================================================
 # 1. PROJECT CONFIGURATION
@@ -38,9 +41,9 @@ EMBEDDING_SIZE = 128
 IMAGE_WIDTH = 47
 IMAGE_HEIGHT = 62
 
-# Initial Euclidean distance threshold calibrated using
-# the validation split in tests/test_model.py.
-THRESHOLD = 0.829249
+# Separate thresholds for image and video recognition.
+IMAGE_THRESHOLD = 0.829249
+VIDEO_THRESHOLD = 0.45
 
 # Required gap between the best and second-best identity.
 IDENTITY_MARGIN = 0.05
@@ -53,6 +56,15 @@ YOLO_IMAGE_SIZE = 640
 
 MAX_IMAGE_SIZE = 10 * 1024 * 1024
 MAX_REGISTRATION_FILES = 20
+
+# Video recognition configuration
+MAX_VIDEO_SIZE = 100 * 1024 * 1024
+MAX_VIDEO_DURATION = 300
+DEFAULT_FRAME_SKIP = 3
+
+ALLOWED_VIDEO_EXTENSIONS = {
+    ".mp4", ".avi", ".mov", ".mkv", ".webm"
+}
 
 
 # ============================================================
@@ -111,7 +123,7 @@ app = FastAPI(
         "embedding comparison using a custom PyTorch "
         "Siamese Network trained on LFW."
     ),
-    version="6.0"
+    version="6.1"
 )
 
 app.add_middleware(
@@ -123,7 +135,15 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[
+        "X-Total-Frames",
+        "X-Processed-Frames",
+        "X-Frame-Skip",
+        "X-Original-FPS",
+        "X-Recognition-Summary"
+    ],
 )
+
 
 # ============================================================
 # 5. EMBEDDING VALIDATION AND DISTANCE
@@ -546,7 +566,11 @@ async def generate_multiple_embeddings(image_files):
 # 11. IDENTITY MATCHING
 # ============================================================
 
-def find_best_match(embedding, database):
+def find_best_match(
+    embedding,
+    database,
+    threshold=IMAGE_THRESHOLD
+):
 
     try:
         embedding = normalize_embedding(embedding)
@@ -558,13 +582,15 @@ def find_best_match(embedding, database):
             "distance": None,
             "second_best_distance": None,
             "margin": None,
+            "reference_distances": [],
+            "threshold": threshold,
             "reason": str(error)
         }
 
     identity_distances = {}
     identity_reference_distances = {}
 
-    # Calculate Euclidean distances for each identity.
+    # Compare the query against every registered reference.
     for name, saved_embeddings in database.items():
 
         reference_distances = []
@@ -582,12 +608,12 @@ def find_best_match(embedding, database):
             except (ValueError, TypeError):
                 continue
 
-        # Require at least two valid references.
         if len(reference_distances) < TOP_K_REFERENCES:
             continue
 
         reference_distances.sort()
 
+        # Average the closest two references.
         selected_distances = reference_distances[
             :TOP_K_REFERENCES
         ]
@@ -596,9 +622,10 @@ def find_best_match(embedding, database):
             np.mean(selected_distances)
         )
 
-        identity_reference_distances[name] = (
-            selected_distances
-        )
+        identity_reference_distances[name] = [
+            float(distance)
+            for distance in selected_distances
+        ]
 
     if not identity_distances:
         return {
@@ -607,12 +634,14 @@ def find_best_match(embedding, database):
             "distance": None,
             "second_best_distance": None,
             "margin": None,
+            "reference_distances": [],
+            "threshold": threshold,
             "reason": (
                 "No identity has enough valid reference images."
             )
         }
 
-    # Rank identities by ascending distance.
+    # Rank identities by distance.
     ranked = sorted(
         identity_distances.items(),
         key=lambda item: item[1]
@@ -634,19 +663,9 @@ def find_best_match(embedding, database):
 
     # Recognition conditions.
     passes_distance = (
-        best_distance <= THRESHOLD
+        best_distance <= threshold
     )
 
-    best_reference_distances = (
-        identity_reference_distances[best_name]
-    )
-
-    passes_reference_consistency = all(
-        distance <= THRESHOLD
-        for distance in best_reference_distances
-    )
-
-    # Require two or more identities to evaluate separation.
     passes_margin = (
         margin is not None
         and margin >= IDENTITY_MARGIN
@@ -654,17 +673,10 @@ def find_best_match(embedding, database):
 
     recognized = (
         passes_distance
-        and passes_reference_consistency
         and passes_margin
     )
 
-    if not passes_reference_consistency:
-        reason = (
-            "Reference images do not consistently "
-            "support this identity."
-        )
-
-    elif not passes_distance:
+    if not passes_distance:
         reason = (
             "Euclidean distance is above the threshold."
         )
@@ -695,13 +707,12 @@ def find_best_match(embedding, database):
             else None
         ),
 
-        "threshold": THRESHOLD,
-        "identity_margin_threshold": IDENTITY_MARGIN,
+        "reference_distances": (
+            identity_reference_distances[best_name]
+        ),
 
-        "reference_distances": [
-            float(distance)
-            for distance in best_reference_distances
-        ],
+        "threshold": threshold,
+        "identity_margin_threshold": IDENTITY_MARGIN,
 
         "reason": reason
     }
@@ -735,7 +746,18 @@ def recognition_response(result):
             else None
         ),
 
-        "threshold": THRESHOLD,
+        "reference_distances": [
+            round(distance, 6)
+            for distance in result.get(
+                "reference_distances", []
+            )
+        ],
+
+        "threshold": result.get(
+            "threshold",
+            IMAGE_THRESHOLD
+        ),
+
         "identity_margin_threshold": IDENTITY_MARGIN,
 
         "metric": "Euclidean distance",
@@ -752,7 +774,7 @@ def home():
 
     return {
         "message": "LFW Facial Recognition API is running.",
-        "version": "6.0"
+        "version": "6.1"
     }
 
 
@@ -770,7 +792,8 @@ def health():
             "Grayscale resize to 62x47, "
             "float32, pixel range 0-1"
         ),
-        "threshold": THRESHOLD,
+        "image_threshold": IMAGE_THRESHOLD,
+        "video_threshold": VIDEO_THRESHOLD,
         "identity_margin": IDENTITY_MARGIN,
         "top_k_references": TOP_K_REFERENCES
     }
@@ -862,7 +885,7 @@ async def verify_faces(
             embedding2
         )
 
-        match = distance <= THRESHOLD
+        match = distance <= IMAGE_THRESHOLD
 
         return {
             "match": bool(match),
@@ -874,7 +897,7 @@ async def verify_faces(
             ),
 
             "distance": round(distance, 6),
-            "threshold": THRESHOLD,
+            "threshold": IMAGE_THRESHOLD,
             "metric": "Euclidean distance",
             "comparison": "distance <= threshold",
 
@@ -1149,9 +1172,11 @@ async def recognize_person(file: UploadFile = File(...)):
                 "message": "No registered people found."
             }
 
+        # Image recognition uses IMAGE_THRESHOLD.
         result = find_best_match(
             embedding,
-            database
+            database,
+            threshold=IMAGE_THRESHOLD
         )
 
         response = recognition_response(result)
@@ -1194,9 +1219,12 @@ def recognize_faces_in_frame(image):
         embedding = generate_face_embedding(face)
 
         if database:
+
+            # Video and webcam recognition use VIDEO_THRESHOLD.
             result = find_best_match(
                 embedding,
-                database
+                database,
+                threshold=VIDEO_THRESHOLD
             )
 
         else:
@@ -1206,6 +1234,8 @@ def recognize_faces_in_frame(image):
                 "distance": None,
                 "second_best_distance": None,
                 "margin": None,
+                "reference_distances": [],
+                "threshold": VIDEO_THRESHOLD,
                 "reason": "No registered people."
             }
 
@@ -1240,6 +1270,416 @@ async def recognize_frame(file: UploadFile = File(...)):
         return {
             "faces_detected": len(results),
             "faces": results
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+
+
+# ============================================================
+# 25. VIDEO RECOGNITION
+# ============================================================
+
+@app.post("/recognize-video")
+async def recognize_video(
+    file: UploadFile = File(...),
+    frame_skip: int = Form(DEFAULT_FRAME_SKIP)
+):
+    """
+    Upload a video, recognize registered people,
+    annotate detected faces, and return the processed MP4.
+
+    Recognition statistics are returned through HTTP headers.
+    """
+
+    temporary_directory = None
+
+    try:
+
+        # 1. Validate frame skipping
+        if frame_skip < 1 or frame_skip > 30:
+            raise HTTPException(
+                status_code=400,
+                detail="Frame skip must be between 1 and 30."
+            )
+
+        # 2. Validate video extension
+        extension = Path(
+            file.filename or ""
+        ).suffix.lower()
+
+        if extension not in ALLOWED_VIDEO_EXTENSIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Unsupported video format. "
+                    "Use MP4, AVI, MOV, MKV or WEBM."
+                )
+            )
+
+        # 3. Read and validate uploaded video
+        video_bytes = await file.read(
+            MAX_VIDEO_SIZE + 1
+        )
+
+        if not video_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded video is empty."
+            )
+
+        if len(video_bytes) > MAX_VIDEO_SIZE:
+            raise HTTPException(
+                status_code=413,
+                detail="Video exceeds the 100 MB limit."
+            )
+
+        # 4. Create temporary input and output files
+        temporary_directory = tempfile.mkdtemp(
+            prefix="face_recognition_video_"
+        )
+
+        input_path = (
+            Path(temporary_directory)
+            / f"input_video{extension}"
+        )
+
+        output_path = (
+            Path(temporary_directory)
+            / "recognized_video.mp4"
+        )
+
+        input_path.write_bytes(video_bytes)
+
+        # 5. Open input video
+        video_capture = cv2.VideoCapture(
+            str(input_path)
+        )
+
+        if not video_capture.isOpened():
+            raise HTTPException(
+                status_code=400,
+                detail="Could not open the uploaded video."
+            )
+
+        fps = video_capture.get(
+            cv2.CAP_PROP_FPS
+        )
+
+        width = int(
+            video_capture.get(cv2.CAP_PROP_FRAME_WIDTH)
+        )
+
+        height = int(
+            video_capture.get(cv2.CAP_PROP_FRAME_HEIGHT)
+        )
+
+        total_frames = int(
+            video_capture.get(cv2.CAP_PROP_FRAME_COUNT)
+        )
+
+        if fps <= 0 or width <= 0 or height <= 0:
+            video_capture.release()
+
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid video properties."
+            )
+
+        duration = (
+            total_frames / fps
+            if total_frames > 0
+            else 0
+        )
+
+        if duration > MAX_VIDEO_DURATION:
+            video_capture.release()
+
+            raise HTTPException(
+                status_code=400,
+                detail="Maximum video duration is 5 minutes."
+            )
+
+        # 6. Prepare output video
+        fourcc = cv2.VideoWriter_fourcc(
+            *"mp4v"
+        )
+
+        video_writer = cv2.VideoWriter(
+            str(output_path),
+            fourcc,
+            fps,
+            (width, height)
+        )
+
+        if not video_writer.isOpened():
+            video_capture.release()
+
+            raise HTTPException(
+                status_code=500,
+                detail="Could not create output video."
+            )
+
+        # 7. Initialize processing and statistics
+        frame_index = 0
+        processed_frames = 0
+
+        cached_results = []
+
+        recognized_people = {}
+        unknown_detections = 0
+        total_faces_detected = 0
+
+        # 8. Process video frames
+        try:
+
+            while True:
+
+                success, frame = video_capture.read()
+
+                if not success:
+                    break
+
+                # Process every Nth frame.
+                if frame_index % frame_skip == 0:
+
+                    cached_results = (
+                        recognize_faces_in_frame(frame)
+                    )
+
+                    processed_frames += 1
+
+                    # Collect recognition statistics.
+                    for face in cached_results:
+
+                        total_faces_detected += 1
+
+                        if face["recognized"]:
+
+                            person_name = face["name"]
+
+                            recognized_people[person_name] = (
+                                recognized_people.get(
+                                    person_name, 0
+                                ) + 1
+                            )
+
+                        else:
+
+                            unknown_detections += 1
+
+                # Draw recognition results on the current frame.
+                for face in cached_results:
+
+                    x, y, box_width, box_height = (
+                        face["box"]
+                    )
+
+                    name = face["name"]
+                    distance = face["distance"]
+
+                    if face["recognized"]:
+                        box_color = (0, 200, 0)
+                    else:
+                        box_color = (0, 0, 255)
+
+                    cv2.rectangle(
+                        frame,
+                        (x, y),
+                        (x + box_width, y + box_height),
+                        box_color,
+                        2
+                    )
+
+                    if distance is not None:
+
+                        label = (
+                            f"{name} | {distance:.3f}"
+                        )
+
+                    else:
+
+                        label = name
+
+                    label_y = max(
+                        y - 10,
+                        25
+                    )
+
+                    cv2.putText(
+                        frame,
+                        label,
+                        (x, label_y),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.65,
+                        box_color,
+                        2
+                    )
+
+                video_writer.write(frame)
+
+                frame_index += 1
+
+        finally:
+
+            video_capture.release()
+            video_writer.release()
+
+        # 9. Validate output video
+        if frame_index == 0 or not output_path.exists():
+            raise HTTPException(
+                status_code=400,
+                detail="No video frames could be processed."
+            )
+
+        if output_path.stat().st_size == 0:
+            raise HTTPException(
+                status_code=500,
+                detail="Output video is empty."
+            )
+
+        # 10. Prepare recognition summary
+        recognition_summary = {
+            "recognized_people": [
+                {
+                    "name": name,
+                    "detections": count
+                }
+                for name, count in sorted(
+                    recognized_people.items()
+                )
+            ],
+
+            "unknown_detections": unknown_detections,
+
+            "total_faces_detected": total_faces_detected,
+
+            "processed_frames": processed_frames,
+
+            "total_frames": frame_index,
+
+            "frame_skip": frame_skip
+        }
+
+        summary_header = json.dumps(
+            recognition_summary,
+            ensure_ascii=True,
+            separators=(",", ":")
+        )
+
+        # 11. Return annotated video and summary
+        cleanup_task = BackgroundTask(
+            shutil.rmtree,
+            temporary_directory,
+            ignore_errors=True
+        )
+
+        return FileResponse(
+            path=str(output_path),
+            media_type="video/mp4",
+            filename="recognized_video.mp4",
+            background=cleanup_task,
+            headers={
+                "X-Total-Frames": str(frame_index),
+                "X-Processed-Frames": str(processed_frames),
+                "X-Frame-Skip": str(frame_skip),
+                "X-Original-FPS": str(round(fps, 2)),
+                "X-Recognition-Summary": summary_header
+            }
+        )
+
+    except HTTPException:
+
+        if temporary_directory:
+            shutil.rmtree(
+                temporary_directory,
+                ignore_errors=True
+            )
+
+        raise
+
+    except Exception as error:
+
+        if temporary_directory:
+            shutil.rmtree(
+                temporary_directory,
+                ignore_errors=True
+            )
+
+        raise HTTPException(
+            status_code=500,
+            detail=f"Video recognition failed: {str(error)}"
+        )
+
+
+# ============================================================
+# 26. IDENTITY DIAGNOSTICS
+# ============================================================
+
+@app.post("/diagnose/{name}")
+async def diagnose_registered_identity(
+    name: str,
+    file: UploadFile = File(...)
+):
+
+    name = validate_name(name)
+
+    try:
+        image_bytes = await read_upload_file(file)
+
+        query_embedding, detected = generate_embedding(
+            image_bytes
+        )
+
+        if not detected:
+            raise HTTPException(
+                status_code=400,
+                detail="No face detected in test image."
+            )
+
+        database = load_database()
+
+        if name not in database:
+            raise HTTPException(
+                status_code=404,
+                detail=f"{name} is not registered."
+            )
+
+        distances = []
+
+        for index, reference in enumerate(database[name]):
+
+            distance = euclidean_distance(
+                query_embedding,
+                reference
+            )
+
+            distances.append({
+                "reference": index + 1,
+                "distance": round(distance, 6)
+            })
+
+        distances.sort(
+            key=lambda item: item["distance"]
+        )
+
+        return {
+            "identity": name,
+            "total_references": len(distances),
+            "reference_distances": distances,
+            "average_distance": round(
+                float(np.mean([
+                    item["distance"]
+                    for item in distances
+                ])),
+                6
+            )
         }
 
     except HTTPException:
