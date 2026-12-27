@@ -1,41 +1,24 @@
-# Virtual environments
 .venv/
 venv/
 env/
-
-# Python cache
 __pycache__/
 *.py[cod]
-*$py.class
-
-# Jupyter
 .ipynb_checkpoints/
-
-# Private datasets and biometric data
 data/raw/
 data/custom/
-saved_models/registered_faces.json
-saved_models/registered_faces_*backup*.json
-saved_models/registered_faces_before_*.json
-
-# Keep the identity split metadata
 data/processed/*
 !data/processed/identity_splits.json
-
-# Model weights: keep the trained model
-saved_models/*.pth
-!saved_models/best_model.pth
-
-# Temporary and diagnostic files
+saved_models/registered_faces.json
+saved_models/gallery.json
+saved_models/registered_faces_*backup*.json
+saved_models/registered_faces_before_*.json
 *.log
 *.tmp
-temporary_video.mp4
-waris_frame_*.jpg
-diagnostic_crops/
-
-# Environment and IDE files
 .env
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+temporary_video.mp4
+waris_frame_*.jpg
+diagnostic_crops/
